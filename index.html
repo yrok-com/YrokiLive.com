@@ -10,7 +10,7 @@
         header { background: var(--red); color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
         .nav-btns { display: flex; gap: 10px; }
         main { padding: 20px; }
-        .search-box { width: 100%; padding: 10px; margin-bottom: 20px; border: 2px solid var(--red); border-radius: 8px; }
+        .search-box { width: 100%; padding: 10px; margin-bottom: 20px; border: 2px solid var(--red); border-radius: 8px; box-sizing: border-box; }
         .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
         .card { background: var(--gray); border-radius: 12px; padding: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
         .btn-red { background: var(--red); color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 5px; }
@@ -23,9 +23,9 @@
         import { getDatabase, ref, push, onValue, update, remove, get } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
         const db = getDatabase(initializeApp({ databaseURL: "https://yrok-194b2-default-rtdb.firebaseio.com/" }));
-        let user = localStorage.getItem('yrok_username') || "";
+        let user = localStorage.getItem('yrok_username') || "Гость";
 
-        // Рендер с поиском
+        // Рендер ленты с поиском
         window.renderFeed = () => {
             const query = document.getElementById('searchBar').value.toLowerCase();
             onValue(ref(db, 'videos'), (snap) => {
@@ -47,20 +47,20 @@
             });
         };
 
-        window.saveVideo = () => {
-            if(!user) return alert("Сначала задайте ник в профиле!");
-            const title = document.getElementById('vTitle').value;
-            let url = document.getElementById('vLink').value;
-            if(!title || !url) return;
-            if (url.includes('v=')) url = 'https://www.youtube.com/embed/' + url.split('v=')[1].split('&')[0];
-            push(ref(db, 'videos'), { title, url, author: user, likes: 0 });
-            document.getElementById('addModal').style.display = 'none';
-            renderFeed();
+        // Удаление
+        window.deleteVideo = (key) => {
+            if(confirm("Удалить это видео?")) {
+                remove(ref(db, 'videos/' + key)).then(() => {
+                    openProfile(); 
+                    renderFeed();
+                });
+            }
         };
 
+        // Профиль
         window.openProfile = () => {
             document.getElementById('profileModal').style.display = 'flex';
-            document.getElementById('currentNick').innerText = user || "Гость";
+            document.getElementById('currentNick').innerText = user;
             const feed = document.getElementById('myVideos');
             feed.innerHTML = "";
             get(ref(db, 'videos')).then(snap => {
@@ -78,11 +78,22 @@
             });
         };
 
-        window.deleteVideo = (key) => { if(confirm("Удалить?")) remove(ref(db, 'videos/' + key)).then(() => openProfile()); };
-        window.likeVideo = (key, count) => update(ref(db, 'videos/' + key), { likes: count + 1 });
-        window.changeNick = () => { localStorage.setItem('yrok_username', document.getElementById('newNickInput').value); location.reload(); };
+        window.saveVideo = () => {
+            const title = document.getElementById('vTitle').value;
+            let url = document.getElementById('vLink').value;
+            if(!title || !url) return alert("Заполните поля!");
+            if (url.includes('v=')) url = 'https://www.youtube.com/embed/' + url.split('v=')[1].split('&')[0];
+            push(ref(db, 'videos'), { title, url, author: user, likes: 0 });
+            document.getElementById('addModal').style.display = 'none';
+        };
 
-        renderFeed(); // Запуск при загрузке
+        window.likeVideo = (key, count) => update(ref(db, 'videos/' + key), { likes: count + 1 });
+        window.changeNick = () => { 
+            const newName = document.getElementById('newNickInput').value;
+            if(newName) { localStorage.setItem('yrok_username', newName); location.reload(); }
+        };
+
+        renderFeed();
     </script>
 </head>
 <body>
