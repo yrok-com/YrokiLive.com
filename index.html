@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>yrok.com</title>
+    <style>
+        :root { --red: #E50914; --bg: #FFFFFF; --gray: #F5F5F5; --text: #1F1F1F; }
+        body { background: var(--bg); font-family: system-ui, sans-serif; margin: 0; }
+        header { background: var(--red); color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .nav-btns { display: flex; gap: 10px; }
+        main { padding: 20px; }
+        .search-box { width: 100%; padding: 10px; margin-bottom: 20px; border: 2px solid var(--red); border-radius: 8px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+        .card { background: var(--gray); border-radius: 12px; padding: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .btn-red { background: var(--red); color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 5px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; overflow-y: auto; z-index: 100; }
+        .modal-content { background: white; padding: 20px; border-radius: 15px; width: 90%; max-width: 400px; }
+    </style>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, push, onValue, update, remove, get } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+        const db = getDatabase(initializeApp({ databaseURL: "https://yrok-194b2-default-rtdb.firebaseio.com/" }));
+        let user = localStorage.getItem('yrok_username') || "";
+
+        // Рендер с поиском
+        window.renderFeed = () => {
+            const query = document.getElementById('searchBar').value.toLowerCase();
+            onValue(ref(db, 'videos'), (snap) => {
+                const feed = document.getElementById('mainFeed');
+                feed.innerHTML = "";
+                const data = snap.val() || {};
+                Object.keys(data).forEach(key => {
+                    const v = data[key];
+                    if (v.author.toLowerCase().includes(query)) {
+                        feed.insertAdjacentHTML('beforeend', `
+                            <div class="card">
+                                <iframe src="${v.url}" style="width:100%; height:180px; border:none;"></iframe>
+                                <h3>${v.title}</h3>
+                                <p>Автор: ${v.author} | 👍 ${v.likes || 0}</p>
+                                <button class="btn-red" onclick="likeVideo('${key}', ${v.likes || 0})">Лайк</button>
+                            </div>`);
+                    }
+                });
+            });
+        };
+
+        window.saveVideo = () => {
+            if(!user) return alert("Сначала задайте ник в профиле!");
+            const title = document.getElementById('vTitle').value;
+            let url = document.getElementById('vLink').value;
+            if(!title || !url) return;
+            if (url.includes('v=')) url = 'https://www.youtube.com/embed/' + url.split('v=')[1].split('&')[0];
+            push(ref(db, 'videos'), { title, url, author: user, likes: 0 });
+            document.getElementById('addModal').style.display = 'none';
+            renderFeed();
+        };
+
+        window.openProfile = () => {
+            document.getElementById('profileModal').style.display = 'flex';
+            document.getElementById('currentNick').innerText = user || "Гость";
+            const feed = document.getElementById('myVideos');
+            feed.innerHTML = "";
+            get(ref(db, 'videos')).then(snap => {
+                const data = snap.val() || {};
+                Object.keys(data).forEach(key => {
+                    if(data[key].author === user) {
+                        feed.insertAdjacentHTML('beforeend', `
+                            <div class="card" style="border: 2px solid var(--red);">
+                                <iframe src="${data[key].url}" style="width:100%; height:100px;"></iframe>
+                                <h4>${data[key].title}</h4>
+                                <button class="btn-red" style="background:red;" onclick="deleteVideo('${key}')">Удалить</button>
+                            </div>`);
+                    }
+                });
+            });
+        };
+
+        window.deleteVideo = (key) => { if(confirm("Удалить?")) remove(ref(db, 'videos/' + key)).then(() => openProfile()); };
+        window.likeVideo = (key, count) => update(ref(db, 'videos/' + key), { likes: count + 1 });
+        window.changeNick = () => { localStorage.setItem('yrok_username', document.getElementById('newNickInput').value); location.reload(); };
+
+        renderFeed(); // Запуск при загрузке
+    </script>
+</head>
+<body>
+    <header>
+        <div class="logo">yrok.com</div>
+        <div class="nav-btns">
+            <button onclick="document.getElementById('addModal').style.display='flex'">+</button>
+            <button onclick="openProfile()">👤</button>
+        </div>
+    </header>
+    <main>
+        <input type="text" id="searchBar" class="search-box" placeholder="Поиск автора..." oninput="renderFeed()">
+        <div class="grid" id="mainFeed"></div>
+    </main>
+
+    <div class="modal" id="addModal">
+        <div class="modal-content">
+            <h3>Добавить видео</h3>
+            <input type="text" id="vTitle" placeholder="Название" style="width:100%; padding:8px;">
+            <input type="text" id="vLink" placeholder="YouTube ссылка" style="width:100%; padding:8px; margin-top:10px;">
+            <button class="btn-red" onclick="saveVideo()">Опубликовать</button>
+            <button class="btn-red" style="background:#555;" onclick="document.getElementById('addModal').style.display='none'">Отмена</button>
+        </div>
+    </div>
+
+    <div class="modal" id="profileModal">
+        <div class="modal-content">
+            <h3>Профиль: <span id="currentNick"></span></h3>
+            <input type="text" id="newNickInput" placeholder="Новый ник" style="width:100%; padding:8px;">
+            <button class="btn-red" onclick="changeNick()">Сохранить ник</button>
+            <div id="myVideos" class="grid" style="margin-top:15px;"></div>
+            <button class="btn-red" style="background:#555; margin-top:20px;" onclick="document.getElementById('profileModal').style.display='none'">Закрыть</button>
+        </div>
+    </div>
+</body>
+</html>
